@@ -49,16 +49,16 @@ The header-only build emits `modpost` warnings because it lacks the full kernel 
 
 ```sh
 python3 tools/package.py --native build/native \
-  --output build/mudi7-voip-v0.1.0-beta.1-e5800-4.10.4.tar.gz
+  --output build/mudi7-voip-v0.2.0-beta.1-e5800-4.10.4.tar.gz
 python3 tools/build_ota.py --base "$STOCK" --native build/native \
   --output build/gl-e5800-4.10.4-mudi7-voip-preview.ota.zip
 ```
 
-The archive contains the community VoIP runtime, scripts and rebuilt native components. The local OTA builder reconstructs the vendor ext4 system image, checks the original updater ranges, adds the same payload and runs `e2fsck`. The resulting updater verifies the rebuilt system. Boot, baseband and all other vendor ZIP members retain their original bytes.
+The archive contains the community VoIP runtime, web panel, illustrated manuals, scripts and rebuilt native components. The local OTA builder reconstructs the vendor ext4 system image, checks the original updater ranges, adds the same payload and runs `e2fsck`. The resulting updater verifies the rebuilt system. Boot, baseband and all other vendor ZIP members retain their original bytes.
 
 Use a separate test router for a first OTA flash. The standalone bundle is the preferred installation path for this preview. Only use the vendor's ordinary local upgrade workflow and stop if it rejects the image. After a successful boot, follow [installation and first call](INSTALL.md) from dependency setup onward. Keep the stock OTA available for recovery.
 
-To build the Asterisk image on a separate ARM64-capable Docker host, use `docker buildx build --platform linux/arm64 --load -t mudi7-voip-asterisk:22 asterisk`. Transfer your locally built image with `docker save` and `docker load`, then continue with `mudi7-voip setup` on the router.
+To build the Asterisk image on a separate ARM64-capable Docker host, use `docker buildx build --platform linux/arm64 --load -t mudi7-voip-asterisk:22 asterisk`. Transfer your locally built image with `docker save` and `docker load`, then continue with `mudi7-voip panel-init` on the router.
 
 ## Run the offline suite
 
@@ -67,3 +67,13 @@ PYTHONPATH=runtime:runtime/pcm python3 -m unittest discover -s tests
 ```
 
 The socket tests require local loopback and Unix socket pairs. They use deterministic call fixtures and work without a modem or live phone calls.
+
+## Verify the browser and reproduce the screenshots
+
+The browser smoke test starts a loopback-only HTTPS fixture with sample calls, SIM settings and credentials. It drives the production UI through sign-in, line settings, SIP account details, call filtering, diagnostics, mobile layout and sign-out. Use Node.js with the `ws` package, OpenSSL and a current Chromium browser. Set `CHROME_BIN` if Chrome has a different executable name.
+
+```sh
+node tests/browser_panel.cjs docs/screenshots
+```
+
+Run `node tests/browser_panel.cjs` to exercise the same workflow without writing image files. The screenshots display demonstration data and come from the panel itself.

@@ -3,13 +3,16 @@
 """Check the exact public Git index and any release installation archive."""
 
 import argparse
+from binascii import crc32
 import hashlib
 from pathlib import Path, PurePosixPath
 import re
+import struct
 import subprocess
 import tarfile
 
-from package import ARTIFACTS, ASTERISK_FILES, INSTALL_ROOT, PYTHON_FILES, REPO
+from package import (ARTIFACTS, ASTERISK_FILES, INSTALL_ROOT, MANUALS, PYTHON_FILES,
+                     REPO, ROUTER_FILES, SCREENSHOTS, WEB_FILES)
 
 TEXT_PATTERNS = {
     'private key block': rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----',
@@ -20,6 +23,7 @@ TEXT_PATTERNS = {
 }
 BINARY_PATTERNS = {name: pattern for name, pattern in TEXT_PATTERNS.items()
                    if name != 'personal network address'}
+IMAGES = {'docs/screenshots/' + name for name in SCREENSHOTS}
 
 
 def github_path(name):
@@ -29,8 +33,36 @@ def github_path(name):
     return relative
 
 
+def inspect_screenshot(data):
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError('invalid screenshot file')
+    cursor = 8
+    header_seen = image_seen = False
+    while cursor + 12 <= len(data):
+        start = cursor
+        size, kind = struct.unpack_from('!I4s', data, cursor)
+        cursor += size + 12
+        if cursor > len(data) or crc32(data[start+4:cursor-4]) != struct.unpack_from('!I', data, cursor-4)[0]:
+            raise ValueError('screenshot PNG checksum mismatch')
+        if kind == b'IHDR' and start == 8 and size == 13:
+            width, height = struct.unpack_from('!II', data, start + 8)
+            if not (1 <= width <= 2560 and 1 <= height <= 2560):
+                raise ValueError('unexpected screenshot dimensions')
+            header_seen = True
+        elif kind == b'IDAT' and header_seen:
+            image_seen = True
+        elif kind == b'IEND' and size == 0 and image_seen and cursor == len(data):
+            return
+        else:
+            raise ValueError('extra screenshot metadata or invalid PNG structure')
+    raise ValueError('truncated screenshot PNG')
+
+
 def inspect(name, data, *, binary=False):
     github_path(name)
+    if name in IMAGES:
+        inspect_screenshot(data)
+        return
     if binary:
         if data[:6] != b'\x7fELF\x02\x01' or data[18:20] != b'\xb7\x00':
             raise ValueError(f'unexpected release binary: {name}')
@@ -66,11 +98,11 @@ def audit_bundle(path):
         'asterisk-image/Dockerfile', 'native-build.json', 'LICENSE', 'LICENSES/MIT.txt',
         'LICENSES/GPL-2.0-only.txt', 'SOURCE.txt',
     }
+    files.update('web/' + name for name in WEB_FILES)
     binaries = {'sysroot/' + (INSTALL_ROOT / name).as_posix() for name in ARTIFACTS}
     expected = {'sysroot/' + (INSTALL_ROOT / name).as_posix() for name in files} | {
-        'install.sh', 'INSTALL.md', 'SHA256SUMS', 'sysroot/etc/init.d/mudi7-voip',
-        'sysroot/usr/sbin/mudi7-voip',
-    }
+        'install.sh', 'LICENSE', 'LICENSES/MIT.txt', 'LICENSES/GPL-2.0-only.txt', 'SHA256SUMS',
+    } | {'sysroot/' + path for path in ROUTER_FILES.values()} | {'docs/' + name for name in MANUALS} | IMAGES
     hashes = {}
     with tarfile.open(path, 'r:gz') as archive:
         for entry in archive:

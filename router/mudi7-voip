@@ -3,24 +3,36 @@
 set -eu
 umask 077
 runtime=/usr/lib/mudi7-voip
-service=/etc/init.d/mudi7-voip
+panel=/etc/init.d/mudi7-voip-panel
 case "${1:-}" in
     setup)
         shift
-        if [ -e /tmp/mudi7-voip/controller.lock ] &&
-            /usr/bin/python3 -B "$runtime/supervise.py" status >/dev/null 2>&1; then
-            printf '%s\n' 'Stop the voice service while idle before reconfiguring.' >&2
-            exit 1
-        fi
         /usr/bin/python3 -B "$runtime/configure.py" "$@"
         /usr/bin/python3 -B "$runtime/call_control.py" --check
         ;;
     dependencies)
         # The installed firmware controls and verifies its opkg feeds.
         opkg update
-        opkg install python3-light python3-ctypes python3-decimal docker dockerd
+        opkg install python3-light python3-ctypes python3-decimal python3-uuid docker dockerd
         /etc/init.d/dockerd enable
         /etc/init.d/dockerd start
+        ;;
+    panel-init)
+        shift
+        if ! command -v openssl >/dev/null ||
+            ! /usr/bin/python3 -B -c 'import ssl, http.server, http.cookies, uuid' >/dev/null 2>&1; then
+            opkg update
+            opkg install openssl-util python3-openssl python3-urllib python3-email python3-uuid
+        fi
+        /usr/bin/python3 -B "$runtime/voice_panel.py" init "$@"
+        "$panel" enable
+        exec "$panel" restart
+        ;;
+    panel-certificate)
+        exec /usr/bin/python3 -B "$runtime/voice_panel.py" certificate
+        ;;
+    panel-start|panel-stop|panel-enable|panel-disable)
+        exec "$panel" "${1#panel-}"
         ;;
     build-asterisk)
         docker build --platform linux/arm64 -t mudi7-voip-asterisk:22 "$runtime/asterisk-image"
@@ -29,13 +41,13 @@ case "${1:-}" in
         exec /usr/bin/python3 -B "$runtime/supervise.py" "$1"
         ;;
     start|stop|enable|disable)
-        exec "$service" "$1"
+        exec /usr/bin/python3 -B "$runtime/voice_admin.py" "$1"
         ;;
     credentials)
         exec cat /etc/mudi7-voip/softphone.txt
         ;;
     *)
-        printf '%s\n' 'Usage: mudi7-voip {dependencies|build-asterisk|setup|preflight|start|status|stop|enable|disable|credentials}' >&2
+        printf '%s\n' 'Usage: mudi7-voip {dependencies|build-asterisk|setup|preflight|start|status|stop|enable|disable|credentials|panel-init|panel-certificate|panel-start|panel-stop|panel-enable|panel-disable}' >&2
         exit 2
         ;;
 esac

@@ -20,6 +20,7 @@ PYTHON_FILES = (
     'call_control.py', 'call_control_client.py', 'call_journal.py', 'cellular_observation.py',
     'configure.py', 'modem_at.py', 'owned_voice_media.py', 'owned_voice_routes.py', 'pcm_framing.py',
     'pcm_rates.py', 'pcm_rx_quality.py', 'pcm_service.py', 'supervise.py', 'target.py', 'trace_buffer.py',
+    'voice_admin.py', 'voice_panel.py',
     'pcm/diag_client.py', 'pcm/native_voice_setup.py', 'pcm/owned_audio_kernel_dma.py',
     'pcm/owned_audio_shared_dma.py', 'pcm/owned_pcm_graph.py', 'pcm/owned_ttr_metadata.py',
     'pcm/owned_voice_graph.py', 'pcm/owned_voice_worker.py', 'pcm/pcm_tick_budget.py', 'pcm/voice_diagnostics.py',
@@ -27,6 +28,15 @@ PYTHON_FILES = (
 ASTERISK_FILES = ('acl.conf', 'asterisk.conf', 'ccss.conf', 'cdr.conf', 'cel.conf', 'features.conf',
                   'http.conf', 'indications.conf', 'logger.conf', 'modules.conf', 'pjproject.conf',
                   'rtp.conf', 'sorcery.conf', 'udptl.conf')
+WEB_FILES = ('index.html', 'app.css', 'app.js')
+MANUALS = ('ARCHITECTURE.md', 'BUILD.md', 'INSTALL.md', 'INVENTORY.md', 'LICENSING.md',
+           'TROUBLESHOOTING.md', 'VALIDATION.md', 'WEB-PANEL.md')
+SCREENSHOTS = ('overview.png', 'sim-lines.png', 'softphone-account.png', 'diagnostics.png', 'mobile.png')
+ROUTER_FILES = {
+    'mudi7-voip': 'usr/sbin/mudi7-voip',
+    'mudi7-voip.init': 'etc/init.d/mudi7-voip',
+    'mudi7-voip-panel.init': 'etc/init.d/mudi7-voip-panel',
+}
 SOURCE_OFFER = 'https://github.com/javiersteg/mudi7-voip-module'
 
 
@@ -37,14 +47,16 @@ def stage_system(destination, native):
         copy(REPO / 'runtime' / relative, root / relative)
     for name in ASTERISK_FILES:
         copy(REPO / 'runtime/asterisk' / name, root / 'asterisk' / name)
+    for name in WEB_FILES:
+        copy(REPO / 'runtime/web' / name, root / 'web' / name)
     for relative in ARTIFACTS:
         path = native_artifact(relative, root=native)
         check_artifact(path)
         copy(path, root / relative)
     copy(native / 'native-build.json', root / 'native-build.json')
     copy(REPO / 'asterisk/Dockerfile', root / 'asterisk-image/Dockerfile')
-    copy(REPO / 'router/mudi7-voip', destination / 'usr/sbin/mudi7-voip', 0o755)
-    copy(REPO / 'router/mudi7-voip.init', destination / 'etc/init.d/mudi7-voip', 0o755)
+    for source, relative in ROUTER_FILES.items():
+        copy(REPO / 'router' / source, destination / relative, 0o755)
     for license_path in ('LICENSE', 'LICENSES/MIT.txt', 'LICENSES/GPL-2.0-only.txt'):
         copy(REPO / license_path, root / license_path)
     version = (REPO / 'VERSION').read_text().strip()
@@ -85,7 +97,11 @@ def build_bundle(native, output):
         stage = Path(name)
         stage_system(stage / 'sysroot', native)
         copy(REPO / 'router/install.sh', stage / 'install.sh', 0o755)
-        copy(REPO / 'docs/INSTALL.md', stage / 'INSTALL.md')
+        for name in MANUALS + tuple('screenshots/' + image for image in SCREENSHOTS):
+            copy(REPO / 'docs' / name, stage / 'docs' / name)
+        copy(REPO / 'LICENSE', stage / 'LICENSE')
+        for name in ('MIT.txt', 'GPL-2.0-only.txt'):
+            copy(REPO / 'LICENSES' / name, stage / 'LICENSES' / name)
         files = sorted(path for path in stage.rglob('*') if path.is_file())
         (stage / 'SHA256SUMS').write_text(''.join(f'{sha256(path)}  {path.relative_to(stage)}\n' for path in files))
         archive(stage, output, 'mudi7-voip')

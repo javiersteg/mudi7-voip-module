@@ -6,11 +6,12 @@ CONTROL_SOCKET = "/tmp/mudi7-voip/call.sock"
 MAX_RESPONSE = 65536  # Includes the bounded 30-entry RAM call history.
 
 
-def control(method, identity, socket_path=CONTROL_SOCKET):
+def control(method, identity, socket_path=CONTROL_SOCKET, *, timeout=None):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         # ready/release can perform three bounded AT transactions while holding
         # the controller lock. Allow that work and one preceding status poll.
-        client.settimeout(40 if method in ("ready", "release", "config_begin", "reload") else 12)
+        client.settimeout(timeout if timeout is not None else
+                          40 if method in ("ready", "release", "config_begin", "reload") else 12)
         client.connect(socket_path)
         request = {"method": method}
         if identity is not None:

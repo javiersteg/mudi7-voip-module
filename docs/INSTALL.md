@@ -2,26 +2,26 @@
 
 ## Requirements
 
-- GL.iNet Mudi 7, model GL-E5800, running the exact 4.10.4 release1 build listed in the [build guide](BUILD.md).
-- A voice-enabled physical SIM installed in slot 1 and unlocked through the router's SIM settings. Its carrier must allow voice on the modem. Check that the selected line has usable service and, where required, registered IMS/VoLTE.
-- Root SSH on the router from your trusted LAN. Allow space for the stock Python packages, Docker and an Asterisk container image. Keep the router on stable power while installing.
-- A SIP softphone on the same LAN. Linphone can register with a third-party SIP account. Other clients can use the same SIP/UDP and G.711 settings.
+- GL.iNet Mudi 7, model GL-E5800, running the exact 4.10.4 release1 build in the [build guide](BUILD.md).
+- A voice-enabled physical SIM in slot 1, unlocked through the router's SIM settings. Its carrier must allow voice on the modem. Check that the selected line has usable service and, where required, registered IMS/VoLTE.
+- Root SSH from the trusted LAN, stable power, access to the configured router package feeds and space for the stock Python packages, Docker and an Asterisk container image.
+- A web browser and a SIP softphone on the same trusted LAN. Linphone can register as a third-party SIP client.
 
-Use the standalone installation on stock firmware for the first trial. Export your router settings using the vendor panel before installing or upgrading. An existing modified voice installation requires a clean stock test device or a manual migration of your own settings.
+Use the standalone installation on stock firmware for the first trial. Export your settings from the vendor panel before installing or upgrading. If you already run a different voice stack, use a separate stock test device or migrate its settings separately.
 
 ## Install on stock firmware
 
-Download the installation archive and `SHA256SUMS` from the same GitHub release. Compare the archive's SHA-256 with the published line before extracting or copying it. Replace the documentation address below with the router's actual LAN IPv4 address. SSH will use your existing router credentials.
+Download the installation archive and `SHA256SUMS` from [the release](https://github.com/javiersteg/mudi7-voip-module/releases/tag/v0.2.0-beta.1). Check the archive's SHA-256 before copying it. Replace the documentation address below with your router's LAN IPv4 address.
 
 ```sh
 ROUTER=192.0.2.1
-BUNDLE=mudi7-voip-v0.1.0-beta.1-e5800-4.10.4.tar.gz
+BUNDLE=mudi7-voip-v0.2.0-beta.1-e5800-4.10.4.tar.gz
 sha256sum "$BUNDLE"
 scp -O "$BUNDLE" "root@$ROUTER:/tmp/mudi7-voip-bundle.tar.gz"
 ssh "root@$ROUTER"
 ```
 
-On the router, extract into a private directory and run the installer. Then install the dependencies from the router's configured package feeds and build the Asterisk image from Alpine packages.
+On the router, extract into a private directory, install the runtime and prepare the services:
 
 ```sh
 umask 077
@@ -30,52 +30,40 @@ tar -xzf /tmp/mudi7-voip-bundle.tar.gz -C "$work"
 sh "$work/mudi7-voip/install.sh"
 mudi7-voip dependencies
 mudi7-voip build-asterisk
-mudi7-voip setup
-mudi7-voip preflight
-mudi7-voip start
+mudi7-voip panel-init
 ```
 
-Give the services up to 45 seconds to start, then check readiness and retrieve the private softphone settings.
+Open the printed HTTPS panel address. Verify its certificate fingerprint and sign in with the generated panel password. Save the SIM settings under **SIM lines** and select **Start voice** in **Overview**. Once the service is ready, open **Softphones** to get the registrar and credentials. See [the illustrated web panel manual](WEB-PANEL.md).
+
+## Upgrade from the previous community beta
+
+While idle, run `mudi7-voip stop` and wait for the voice service to stop. If a community VoIP web panel is already installed, stop it with `mudi7-voip panel-stop` as well. After transferring and extracting the new bundle as above, run:
 
 ```sh
-mudi7-voip status
-mudi7-voip credentials
+sh "$work/mudi7-voip/install.sh" --upgrade
+mudi7-voip dependencies
+mudi7-voip panel-init
 ```
 
-Keep the displayed password on your own devices. The router stores it at `/etc/mudi7-voip/softphone.txt` with mode `0600`. The admin interface and root credentials are separate from softphone authentication.
+The upgrade reuses your existing SIP account passwords and settings. Open the panel and select **Start voice** when ready. A panel password is generated the first time you initialise the panel. Store it privately and separate from the SIP passwords.
 
-## Add the softphone account
+## Test your first calls
 
-Use the values printed by `mudi7-voip credentials`.
+1. Register the softphone from **Softphones**. Use `5801` for SIM 1 or the `5802` account for enabled SIM 2.
+2. Dial `600` and speak for a few seconds. Asterisk should echo your voice locally.
+3. Dial `601` to test the local PCM handoff between Asterisk and the gateway.
+4. Call a second phone with the user's consent. Check audio in both directions and hang up at either end.
+5. From that phone, call the SIM's number. Check ringing, pickup, audio both ways and hangup.
+6. Enable automatic voice startup from **Overview** after the tests pass.
 
-| Setting | Value |
-| --- | --- |
-| Domain / registrar | Router LAN IPv4 address |
-| SIP port and transport | 5060, UDP |
-| Username and authentication ID | `5801` for SIM 1, `5802` for enabled SIM 2 |
-| Password | The per-account value generated by your router |
-| Audio codecs | G.711 PCMA or PCMU |
-| STUN and ICE | Off on the local LAN |
-| Media encryption | Plain SIP/RTP on the trusted LAN |
+## SSH operation
 
-Keep untrusted and guest clients off the VoIP LAN. SIP and RTP use the LAN address and Asterisk checks the source subnet. Keep the stock firewall's WAN input policy and avoid forwarding UDP 5060 or 18000–18031. AMI, FastAGI and AudioSocket use loopback.
+Run `mudi7-voip setup`, `mudi7-voip preflight` and `mudi7-voip start` in that order to set up a first line over SSH. `mudi7-voip status` shows readiness and `mudi7-voip credentials` prints the per-SIM settings. Keep the output private. The router stores the credentials under `/etc/mudi7-voip` in root-only files.
 
-## Verify in order
+When idle, stop the voice service before using `mudi7-voip setup --enable-sim2`. Add `--country-code` and `--trunk-prefix` to set the national caller-ID rules. The panel provides the full set of call-direction and audio controls. Use `mudi7-voip enable` to start voice at boot, and `mudi7-voip stop` and `mudi7-voip disable` to take it offline.
 
-1. Check that your softphone shows the account registered. Call `600` and speak for a few seconds. You should hear the Asterisk echo. This stays on the LAN.
-2. Call `601` for the AudioSocket echo. This tests the PCM handoff between Asterisk and the local Python service.
-3. Make an ordinary call to a consenting second phone. Check that both sides hear each other and that hanging up at either end closes the call.
-4. From that phone, call the SIM's cellular number. Confirm ringing, answer, audio in both directions and hangup.
-5. Enable start at boot after a successful test with `mudi7-voip enable`.
+SIP uses UDP on port 5060 and RTP uses ports 18000–18031, scoped to the trusted LAN. AMI, FastAGI and AudioSocket use loopback. Keep the router's WAN firewall policy in place and keep the panel and telephony ports off the WAN.
 
-## SIM 2 and caller ID
+## Local OTA and recovery
 
-When idle, stop the service with `mudi7-voip stop`, run `mudi7-voip setup --enable-sim2` and start it again. The existing SIM 1 password is retained. Register the separate `5802` account to select SIM 2. Try the same inbound and outbound checklist on SIM 2 before relying on it. A voice call on the secondary SIM can interrupt the primary SIM's data path on this modem.
-
-Pass `--country-code` and `--trunk-prefix` to `setup` if your carrier reports a national caller ID without a country prefix. For instance, `--country-code 61 --trunk-prefix 0` is appropriate for an Australian national number presentation. Dial the intended number in your carrier's supported format. Re-run setup with the desired options if the LAN address or subnet changes.
-
-## Local OTA install and removal
-
-The [build guide](BUILD.md) covers a local OTA with the same voice files. After a successful first boot on a test device, start from `mudi7-voip dependencies` above. Provision the account locally.
-
-When idle, `mudi7-voip stop` and `mudi7-voip disable` stop the application and its automatic startup. Retain the stock firmware and your configuration backup for the normal vendor recovery procedure. For supported devices and stock recovery instructions, see the [GL-E5800 user guide](https://docs.gl-inet.com/router/en/4/user_guide/gl-e5800/).
+The [build guide](BUILD.md) describes the local OTA. After a successful first boot on a test device, follow the commands from `mudi7-voip dependencies` onward. Preserve your stock firmware and a settings backup for the normal vendor recovery procedure. [GL-E5800 user guide](https://docs.gl-inet.com/router/en/4/user_guide/gl-e5800/)

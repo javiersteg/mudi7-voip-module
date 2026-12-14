@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Mudi 7 VoIP</title>
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <section id="sign-in" class="sign-in" hidden aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="brand login-brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>Mudi 7</strong></div>
+      <h1 id="login-title">VoIP administration</h1>
+      <p class="muted">Sign in with the panel password created on your router.</p>
+      <form id="login-form">
+        <label for="login-password">Panel password</label>
+        <input id="login-password" type="password" autocomplete="current-password" maxlength="128" required>
+        <button type="submit" class="primary">Sign in</button>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+      </form>
+      <p class="help">Use <code>mudi7-voip panel-init --reset-password</code> over SSH to reset it.</p>
+    </div>
+  </section>
+
+  <div class="shell" id="console" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span><strong>Mudi 7</strong><small>VoIP administration</small></span></a>
+      <nav aria-label="VoIP navigation">
+        <a href="#overview" data-view="overview"><span class="nav-icon" aria-hidden="true">◫</span>Overview</a>
+        <a href="#lines" data-view="lines"><span class="nav-icon" aria-hidden="true">▣</span>SIM lines</a>
+        <a href="#softphones" data-view="softphones"><span class="nav-icon" aria-hidden="true">▯</span>Softphones</a>
+        <a href="#calls" data-view="calls"><span class="nav-icon" aria-hidden="true">↗</span>Call log</a>
+        <a href="#diagnostics" data-view="diagnostics"><span class="nav-icon" aria-hidden="true">◇</span>Diagnostics</a>
+      </nav>
+      <div class="sidebar-footer"><span class="side-dot" aria-hidden="true"></span><span>Local router</span><button id="sign-out" type="button">Sign out</button></div>
+    </aside>
+
+    <main id="main-content">
+      <header class="topbar">
+        <div><h1 id="page-title" tabindex="-1">Overview</h1><p id="page-description" class="muted">Cellular lines, softphones and voice service status.</p></div>
+        <div class="top-actions"><span class="pill" id="service-badge">Checking</span><button id="refresh" type="button" class="secondary">Refresh</button></div>
+      </header>
+      <div id="notice" class="notice" aria-live="polite" hidden></div>
+
+      <section id="view-overview" data-page="overview">
+        <div class="summary-grid" aria-label="Voice summary">
+          <article class="card stat"><span class="stat-label">Voice service</span><strong id="voice-value">—</strong><p id="voice-detail" class="muted">Waiting for the router</p></article>
+          <article class="card stat"><span class="stat-label">Enabled SIMs</span><strong id="line-value">—</strong><p id="line-detail" class="muted">Waiting for line settings</p></article>
+          <article class="card stat"><span class="stat-label">SIP registrations</span><strong id="sip-value">—</strong><p id="sip-detail" class="muted">Waiting for Asterisk</p></article>
+        </div>
+        <article class="card section-card">
+          <div class="section-header"><div><h2>Cellular lines</h2><p class="muted">Each SIP account uses its assigned SIM.</p></div><a class="secondary button-link" href="#lines" data-view="lines">Manage lines</a></div>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Line</th><th scope="col">Account</th><th scope="col">Registrations</th><th scope="col">Calls</th></tr></thead><tbody id="overview-lines"></tbody></table></div>
+        </article>
+        <div class="details-grid">
+          <article class="card section-card compact"><h2>Current call</h2><p class="current-state" id="active-call">No active call</p><p class="muted" id="active-detail">The gateway can carry one cellular call at a time.</p><a href="#calls" data-view="calls">Open call log</a></article>
+          <article class="card section-card compact"><h2>Service controls</h2><p class="muted" id="startup-text">Checking the start-at-boot policy.</p><div class="button-row"><button type="button" class="primary" id="service-command">Start voice</button><button type="button" class="secondary" id="boot-command">Enable at boot</button></div></article>
+        </div>
+      </section>
+
+      <section id="view-lines" data-page="lines" hidden>
+        <form id="line-form">
+          <div class="details-grid">
+            <article class="card section-card compact line-card">
+              <div class="section-header line-header"><div><h2>SIM 1</h2><p class="muted">SIP account <code>5801</code></p></div><span class="pill good">Primary</span></div>
+              <label class="switch-row"><span><strong>Incoming calls</strong><small>Ring registered softphones.</small></span><input id="sim1-incoming" type="checkbox" role="switch"></label>
+              <label class="switch-row"><span><strong>Outgoing calls</strong><small>Dial through the cellular line.</small></span><input id="sim1-outgoing" type="checkbox" role="switch"></label>
+            </article>
+            <article class="card section-card compact line-card">
+              <div class="section-header line-header"><div><h2>SIM 2</h2><p class="muted">SIP account <code>5802</code></p></div><span id="sim2-state" class="pill">Optional</span></div>
+              <label class="switch-row"><span><strong>Enable SIM 2 voice</strong><small>A SIM 2 call can interrupt SIM 1 mobile data.</small></span><input id="sim2-enabled" type="checkbox" role="switch"></label>
+              <label class="switch-row"><span><strong>Incoming calls</strong><small>Ring registered softphones.</small></span><input id="sim2-incoming" type="checkbox" role="switch"></label>
+              <label class="switch-row"><span><strong>Outgoing calls</strong><small>Dial through the cellular line.</small></span><input id="sim2-outgoing" type="checkbox" role="switch"></label>
+            </article>
+          </div>
+          <article class="card section-card compact shared-settings">
+            <h2>Call handling</h2>
+            <div class="field-grid">
+              <label><span>Country calling code</span><input id="country-code" type="text" inputmode="numeric" maxlength="3" pattern="[1-9][0-9]{0,2}" aria-describedby="country-help"><small id="country-help">Digits only. Used for incoming caller ID.</small></label>
+              <label><span>National trunk prefix</span><input id="trunk-prefix" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{0,4}"><small>Prefix to remove from national caller IDs.</small></label>
+              <label><span>Incoming ring time</span><input id="ring-seconds" type="number" min="5" max="180" step="1" required><small>Seconds to ring registered softphones.</small></label>
+              <label><span>Maximum call duration</span><input id="duration-seconds" type="number" min="0" max="86400" step="1" required><small>Seconds. Use 0 for no limit.</small></label>
+            </div>
+            <details class="advanced">
+              <summary>Audio buffering</summary>
+              <div class="field-grid">
+                <label><span>Cellular audio received by the softphone</span><select id="rx-profile"><option value="robust">Robust</option><option value="balanced">Balanced</option><option value="low_latency">Low latency</option></select><small>Controls the receive playout reserve.</small></label>
+                <label><span>Softphone RTP jitter buffer</span><select id="rtp-profile"><option value="disabled">Disabled</option><option value="balanced">Balanced</option><option value="low_latency">Low latency</option><option value="robust">Robust</option></select><small>Applies to audio arriving from the softphone.</small></label>
+              </div>
+            </details>
+          </article>
+          <div class="save-bar"><p id="save-help" class="muted">Saving restarts the running voice service after both lines are idle.</p><div class="button-row"><button type="button" class="secondary" id="reset-form">Discard changes</button><button type="submit" class="primary" id="save-settings">Save settings</button></div></div>
+        </form>
+      </section>
+
+      <section id="view-softphones" data-page="softphones" hidden>
+        <article class="card section-card"><div class="section-header"><div><h2>Softphone accounts</h2><p class="muted">Add a SIP account in Linphone or another compatible client on this LAN.</p></div></div>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Line</th><th scope="col">SIP username</th><th scope="col">Registrar</th><th scope="col">Registration</th><th scope="col">Details</th></tr></thead><tbody id="account-lines"></tbody></table></div>
+        </article>
+        <article class="card section-card compact"><h2>Connection settings</h2><dl class="settings-list"><div><dt>Transport</dt><dd>UDP 5060</dd></div><div><dt>Audio codecs</dt><dd>G.711 PCMA or PCMU</dd></div><div><dt>STUN and ICE</dt><dd>Off on the LAN</dd></div><div><dt>Softphone echo test</dt><dd>Dial 600 or 601</dd></div></dl><a href="#diagnostics" data-view="diagnostics">View the test sequence</a></article>
+      </section>
+
+      <section id="view-calls" data-page="calls" hidden>
+        <article class="card section-card"><div class="section-header"><div><h2>Recent calls</h2><p class="muted">Up to 30 call summaries are kept in RAM. The list resets after a voice service restart.</p></div><label class="filter"><span>Line</span><select id="call-filter"><option value="all">All lines</option><option value="sim1">SIM 1</option><option value="sim2">SIM 2</option></select></label></div>
+          <div class="table-scroll"><table><thead><tr><th scope="col">Time</th><th scope="col">Line</th><th scope="col">Direction</th><th scope="col">Number</th><th scope="col">Result</th><th scope="col">Duration</th></tr></thead><tbody id="call-rows"></tbody></table></div>
+        </article>
+      </section>
+
+      <section id="view-diagnostics" data-page="diagnostics" hidden>
+        <article class="card section-card compact"><div class="section-header"><div><h2>Router checks</h2><p class="muted">Check firmware compatibility, Asterisk and local audio service readiness.</p></div><button id="run-checks" type="button" class="primary">Run checks</button></div><div id="check-results" class="checks" aria-live="polite"></div></article>
+        <article class="card section-card compact"><h2>Test from your softphone</h2><ol class="test-list"><li><strong>Dial 600.</strong> Speak for a few seconds. Asterisk should play back your voice.</li><li><strong>Dial 601.</strong> Check the echo through Asterisk and the local PCM bridge.</li><li><strong>Make and receive a cellular call.</strong> Check sound in both directions and hangup from each end.</li></ol></article>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="account-dialog" aria-labelledby="account-title">
+    <div class="dialog-header"><div><h2 id="account-title">SIP account</h2><p class="muted">Use these details in your softphone.</p></div><button type="button" class="secondary" id="account-close">Close</button></div>
+    <dl id="account-info" class="settings-list"></dl>
+    <label for="account-password">SIP password</label>
+    <div class="password-row"><input id="account-password" type="password" readonly autocomplete="off"><button id="show-password" type="button" class="secondary">Show</button><button id="copy-password" type="button" class="primary">Copy</button></div>
+    <p id="account-notice" class="help" aria-live="polite"></p>
+  </dialog>
+
+  <noscript><p class="script-message">JavaScript is required to use the VoIP panel. The SSH commands are available in the installation guide.</p></noscript>
+</body>
+</html>

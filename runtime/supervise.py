@@ -3,6 +3,7 @@
 """Start the LAN-only Asterisk container, FastAGI and AudioSocket as one service."""
 
 import argparse
+import fcntl
 import ipaddress
 import json
 import os
@@ -24,6 +25,7 @@ RAM = Path('/tmp/mudi7-voip')
 CONTAINER = 'mudi7-voip-asterisk'
 IMAGE = 'mudi7-voip-asterisk:22'
 SERVICE_ID = 'org.mudi7.voip.community'
+SUPERVISOR_LOCK = RAM / 'supervisor.lock'
 STOP = threading.Event()
 
 
@@ -81,6 +83,12 @@ def stop_child(child, timeout):
 def run():
     os.umask(0o077)
     private_directory(RAM)
+    with SUPERVISOR_LOCK.open('a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        supervise_voice()
+
+
+def supervise_voice():
     for event in (signal.SIGTERM, signal.SIGINT):
         signal.signal(event, lambda *_: STOP.set())
     # procd can start the service before Docker, LAN or firmware are ready.

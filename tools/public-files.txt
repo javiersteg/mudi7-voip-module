@@ -12,8 +12,15 @@ docs/INVENTORY.md
 docs/LICENSING.md
 docs/TROUBLESHOOTING.md
 docs/VALIDATION.md
+docs/WEB-PANEL.md
+docs/screenshots/diagnostics.png
+docs/screenshots/mobile.png
+docs/screenshots/overview.png
+docs/screenshots/sim-lines.png
+docs/screenshots/softphone-account.png
 router/install.sh
 router/mudi7-voip
+router/mudi7-voip-panel.init
 router/mudi7-voip.init
 runtime/asterisk/acl.conf
 runtime/asterisk/asterisk.conf
@@ -62,6 +69,13 @@ runtime/pcm_service.py
 runtime/supervise.py
 runtime/target.py
 runtime/trace_buffer.py
+runtime/voice_admin.py
+runtime/voice_panel.py
+runtime/web/app.css
+runtime/web/app.js
+runtime/web/index.html
+tests/browser_panel.cjs
+tests/panel_fixture.py
 tests/test_call_control.py
 tests/test_call_journal.py
 tests/test_call_observation.py
@@ -74,6 +88,7 @@ tests/test_pcm_playout.py
 tests/test_pcm_tick_budget.py
 tests/test_rtcp_quality.py
 tests/test_ttr_tracking.py
+tests/test_voice_panel.py
 tools/audit_release.py
 tools/build_native.py
 tools/build_ota.py
