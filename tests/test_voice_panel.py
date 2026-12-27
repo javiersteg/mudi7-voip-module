@@ -125,6 +125,17 @@ class SessionPolicy(unittest.TestCase):
 
 
 class VoiceSettings(unittest.TestCase):
+    def test_pcm_failure_is_visible_even_if_the_network_answered(self):
+        admin = VoiceAdmin()
+        rows = [{'outcome': 'answered', 'result': 'PCM start failed'},
+                {'outcome': 'failed', 'result': 'private debug text'}]
+        with patch.object(admin, 'configuration', return_value=({}, 'new')), \
+                patch.object(admin, 'registered_service', return_value=True), \
+                patch.object(admin, 'health', return_value={'call_history': rows}), \
+                patch.object(admin, 'contacts', return_value={}):
+            history = admin.snapshot()['history']
+        self.assertEqual([row['outcome'] for row in history], ['PCM start failed', 'failed'])
+
     def form(self, revision):
         return {'revision': revision, 'sim2': True,
                 'directions': {'sim1': {'incoming': True, 'outgoing': True},

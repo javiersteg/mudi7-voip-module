@@ -17,6 +17,7 @@ import time
 
 from call_control import SIP_JITTER_PROFILES, TELEPHONY_DEFAULTS
 from call_control_client import control
+from pcm_report import FAILURE_LABELS
 from configure import CONFIG, build_settings, lan_address, private_directory, render_configuration
 from supervise import CONTAINER, IMAGE, RAM, SUPERVISOR_LOCK
 from target import validate_target
@@ -149,7 +150,8 @@ class VoiceAdmin:
                 ('time', row.get('time')),
                 ('line', short_text(row.get('line'), 8)), ('direction', short_text(row.get('direction'), 10)),
                 ('number', short_text(row.get('caller_id'), 22)),
-                ('outcome', short_text(row.get('outcome') or row.get('result'))),
+                ('outcome', short_text(row.get('result') if row.get('result') in FAILURE_LABELS.values()
+                                       else row.get('outcome') or row.get('result'))),
                 ('duration', row.get('duration_seconds')),
             )} for row in health['call_history'][-30:] if isinstance(row, dict)]
         return {'configured': revision != 'new', 'status': status, 'autostart': BOOT_LINK.is_symlink(),

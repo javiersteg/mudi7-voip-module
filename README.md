@@ -8,7 +8,9 @@ Make and receive cellular calls through a GL.iNet Mudi 7 (GL-E5800) from a SIP s
 
 The community package targets **GL-E5800 stock firmware 4.10.4 release1**. The router's HTTPS panel manages SIM settings, softphone accounts, recent calls, diagnostics and the voice service. Use SIM 1 for the first test. SIM 2 is an explicit opt-in.
 
-- [Download the community release](https://github.com/javiersteg/mudi7-voip-module/releases/tag/v0.2.0-beta.1)
+**Beta 2** retries a declined modem diagnostic request during audio setup and shows the failure stage in the call log. After a failed call, run `mudi7-voip pcm-report` over SSH to get a summary without phone numbers or raw traces. [Diagnose an outgoing call](docs/TROUBLESHOOTING.md#outgoing-calls-on-the-rg650v).
+
+- [Download the community release](https://github.com/javiersteg/mudi7-voip-module/releases/tag/v0.2.0-beta.2)
 - [Installation and first call](docs/INSTALL.md)
 - [Illustrated web panel manual](docs/WEB-PANEL.md)
 - [Build the native components, installation bundle or firmware image](docs/BUILD.md)

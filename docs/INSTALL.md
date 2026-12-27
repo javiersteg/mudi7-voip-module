@@ -11,25 +11,30 @@ Use the standalone installation on stock firmware for the first trial. Export yo
 
 ## Install on stock firmware
 
-Download the installation archive and `SHA256SUMS` from [the release](https://github.com/javiersteg/mudi7-voip-module/releases/tag/v0.2.0-beta.1). Check the archive's SHA-256 before copying it. Replace the documentation address below with your router's LAN IPv4 address.
+Download the installation archive and `SHA256SUMS` from [the release](https://github.com/javiersteg/mudi7-voip-module/releases/tag/v0.2.0-beta.2). Use the file ending in `-e5800-4.10.4.tar.gz` for installation. Replace the documentation address below with your router's LAN IPv4 address.
 
 ```sh
 ROUTER=192.0.2.1
-BUNDLE=mudi7-voip-v0.2.0-beta.1-e5800-4.10.4.tar.gz
-sha256sum "$BUNDLE"
+BUNDLE=mudi7-voip-v0.2.0-beta.2-e5800-4.10.4.tar.gz
+grep -F "  $BUNDLE" SHA256SUMS | sha256sum -c - || exit 1
 scp -O "$BUNDLE" "root@$ROUTER:/tmp/mudi7-voip-bundle.tar.gz"
 ssh "root@$ROUTER"
 ```
 
-On the router, extract into a private directory, install the runtime and prepare the services:
+Extract the bundle into a private directory on the router.
 
 ```sh
 umask 077
 work=$(mktemp -d /tmp/mudi7-voip-install.XXXXXX)
 tar -xzf /tmp/mudi7-voip-bundle.tar.gz -C "$work"
-sh "$work/mudi7-voip/install.sh"
-mudi7-voip dependencies
-mudi7-voip build-asterisk
+```
+
+**Already running a community beta?** Keep this SSH session open and go directly to [the upgrade instructions](#upgrade-from-the-previous-community-beta). For a first installation, continue below.
+
+```sh
+sh "$work/mudi7-voip/install.sh" &&
+mudi7-voip dependencies &&
+mudi7-voip build-asterisk &&
 mudi7-voip panel-init
 ```
 
@@ -37,15 +42,17 @@ Open the printed HTTPS panel address. Verify its certificate fingerprint and sig
 
 ## Upgrade from the previous community beta
 
-While idle, run `mudi7-voip stop` and wait for the voice service to stop. If a community VoIP web panel is already installed, stop it with `mudi7-voip panel-stop` as well. After transferring and extracting the new bundle as above, run:
+The upgrade supports v0.1.0-beta.1 and v0.2.0-beta.1. Keep the existing Asterisk image and SIP settings. Wait until both lines are idle. If diagnosing a failed beta 1 call, [save the PCM summary](TROUBLESHOOTING.md#outgoing-calls-on-the-rg650v) first. Use the same session in which you extracted the new archive.
 
 ```sh
-sh "$work/mudi7-voip/install.sh" --upgrade
-mudi7-voip dependencies
+mudi7-voip stop
+if [ -x /etc/init.d/mudi7-voip-panel ]; then mudi7-voip panel-stop; fi
+sh "$work/mudi7-voip/install.sh" --upgrade &&
+mudi7-voip dependencies &&
 mudi7-voip panel-init
 ```
 
-The upgrade reuses your existing SIP account passwords and settings. Open the panel and select **Start voice** when ready. A panel password is generated the first time you initialise the panel. Store it privately and separate from the SIP passwords.
+If the installer asks you to wait for shutdown, let both services stop and rerun the upgrade command. After a successful upgrade, open the panel and select **Start voice**. A panel password is generated the first time you initialise the panel. Store it privately and separate from the SIP passwords.
 
 ## Test your first calls
 

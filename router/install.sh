@@ -36,7 +36,8 @@ for target in "$root" "$init" "$panel" "$command"; do
 done
 if [ "$upgrade" = yes ]; then
     if ! grep -Fxq 'https://github.com/javiersteg/mudi7-voip-module/tree/v0.1.0-beta.1' "$root/SOURCE.txt" 2>/dev/null &&
-       ! grep -Fxq 'https://github.com/javiersteg/mudi7-voip-module/tree/v0.2.0-beta.1' "$root/SOURCE.txt" 2>/dev/null; then
+       ! grep -Fxq 'https://github.com/javiersteg/mudi7-voip-module/tree/v0.2.0-beta.1' "$root/SOURCE.txt" 2>/dev/null &&
+       ! grep -Fxq 'https://github.com/javiersteg/mudi7-voip-module/tree/v0.2.0-beta.2' "$root/SOURCE.txt" 2>/dev/null; then
         printf '%s\n' 'Upgrade requires a recognized community installation.' >&2
         exit 1
     fi

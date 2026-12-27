@@ -40,6 +40,9 @@ case "${1:-}" in
     preflight|status)
         exec /usr/bin/python3 -B "$runtime/supervise.py" "$1"
         ;;
+    pcm-report)
+        exec /usr/bin/python3 -I -B "$runtime/pcm_report.py"
+        ;;
     start|stop|enable|disable)
         exec /usr/bin/python3 -B "$runtime/voice_admin.py" "$1"
         ;;
@@ -47,7 +50,7 @@ case "${1:-}" in
         exec cat /etc/mudi7-voip/softphone.txt
         ;;
     *)
-        printf '%s\n' 'Usage: mudi7-voip {dependencies|build-asterisk|setup|preflight|start|status|stop|enable|disable|credentials|panel-init|panel-certificate|panel-start|panel-stop|panel-enable|panel-disable}' >&2
+        printf '%s\n' 'Usage: mudi7-voip {dependencies|build-asterisk|setup|preflight|status|pcm-report|start|stop|enable|disable|credentials|panel-init|panel-certificate|panel-start|panel-stop|panel-enable|panel-disable}' >&2
         exit 2
         ;;
 esac

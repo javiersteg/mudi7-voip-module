@@ -61,6 +61,8 @@ Use the displayed router address when configuring Linphone or another standards-
 
 **Call log** shows up to 30 recent records with the time, line, direction, number, outcome and duration. Use the **Line** filter to inspect SIM 1 or SIM 2. Times use the browser's local timezone. The gateway retains call summaries in RAM. The list resets when the voice service restarts.
 
+An answered cellular call can still fail before the first audio frame. When the worker reports a failure, the outcome column gives the stage, such as **No valid native timing observed** or **PCM start failed**. Follow the [PCM troubleshooting steps](TROUBLESHOOTING.md#outgoing-calls-on-the-rg650v) before retrying.
+
 ## Diagnostics and audio tests
 
 ![Diagnostics screen after completing the four router checks](screenshots/diagnostics.png)

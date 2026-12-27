@@ -26,7 +26,7 @@ import owned_pcm_graph as graph
 import owned_voice_graph as voice
 import owned_ttr_metadata as ttr
 from owned_audio_shared_dma import SharedAudioBuffer
-from voice_diagnostics import VoiceDiagnostics
+from voice_diagnostics import DrainRejected, VoiceDiagnostics
 from call_control import read_voice_calls
 from call_control_client import control
 from pcm_framing import (MicrophoneBuffer, PcmSignalStats, ringback_frame,
@@ -76,47 +76,73 @@ def send_rx_audio(data):
     MEDIA_SOCKET.sendall(rx_record(RX_AUDIO, data))
 
 
-def stream_pcm(gpr):
-    global SIGNAL_CHECKPOINT, CONTROL_PREPARED
-    wait_started=time.monotonic()
-    deadline=wait_started+25
-    next_drain=0
-    drain_failed=False
-    startup_drains=0
-    configured_rate=INITIAL_PCM_RATE
+def observe_codec(media_id):
+    """Never keep an earlier AMR announcement valid after a codec change."""
+    NATIVE_EVIDENCE['media_id'] = hex(media_id)
+    codecs = {0x10FC6: ('AMR-NB', 8000), 0x10FC7: ('AMR-WB', 16000)}
+    if media_id not in codecs:
+        MEDIA_READY.clear()
+        NATIVE_READY.clear()
+        for key in ('native_codec', 'media_amr_nb', 'media_observed_at'):
+            NATIVE_EVIDENCE.pop(key, None)
+        NATIVE_EVIDENCE['pcm_sample_rate'] = None
+        return
+    codec, rate = codecs[media_id]
+    NATIVE_EVIDENCE.update(native_codec=codec, pcm_sample_rate=rate,
+                           media_amr_nb=rate == 8000, media_observed_at=time.monotonic())
+    MEDIA_READY.set()
+
+
+def await_native_setup():
+    """Retry only an explicitly refused DIAG drain, never dialing or DSP commands."""
+    wait_started = time.monotonic()
+    deadline = wait_started + 25
+    next_drain = wait_started
+    drains = refusals = 0
+    CALL_RESULT.update(phase='native-setup', diag_startup_drains=0)
     while True:
-        now=time.monotonic()
-        # Codec selection can change when the remote answers. Previously the
-        # fast path skipped every drain if preliminary codec/VFR were present.
-        # Drain twice after answer and settle before the first format/PREPARE.
-        if now>=next_drain and not drain_failed:
-            try:
-                ACTIVE_DIAG.drain_modem_diagnostics();startup_drains+=1
-            except Exception as error:
-                CALL_RESULT['diag_startup_drain_error']=str(error)
-                drain_failed=True
-            next_drain=now+.5 if startup_drains<2 else now+1
-        settled = native_setup_settled(NATIVE_EVIDENCE, now, wait_started, startup_drains)
-        if MEDIA_READY.is_set() and settled and (TIMING_READY.is_set()):
-            native_rate=NATIVE_EVIDENCE.get('pcm_sample_rate')
-            if native_rate not in (8000,16000):
-                raise RuntimeError('native codec is unsupported')
-            if not CALL_RESULT.get('hlos_prepared'):
-                configured_rate=prepare_first_native(gpr,OWNED_IDS,native_rate,CALL_RESULT)
-                CONTROL_PREPARED=True
-            if native_rate != configured_rate:
-                prepare_native_rate(gpr,OWNED_IDS,configured_rate,native_rate,CALL_RESULT,
-                                    experimental_reprepare=False)
-                configured_rate=native_rate
-            if TIMING_READY.is_set():break
-        now=time.monotonic()
-        CALL_RESULT['native_setup_wait_seconds']=now-wait_started
+        now = time.monotonic()
+        CALL_RESULT['native_setup_wait_seconds'] = now - wait_started
         if MIC_AUDIO.closed.is_set():
             raise RuntimeError('SIP disconnected before native codec/timing arrived')
-        if now>=deadline:
-            raise RuntimeError('native codec/timing not observed within 25s: '+str(NATIVE_EVIDENCE.get('media_id')))
+        if now >= deadline:
+            if not MEDIA_READY.is_set():
+                phase = 'unsupported-codec' if 'media_id' in NATIVE_EVIDENCE else 'missing-codec'
+            elif not TIMING_READY.is_set():
+                phase = 'missing-timing'
+            else:
+                phase = 'native-setup'
+            CALL_RESULT['phase'] = phase
+            raise RuntimeError('native codec/timing did not settle within 25s')
+        if now >= next_drain and refusals < 3:
+            CALL_RESULT['phase'] = 'diag-drain'
+            try:
+                ACTIVE_DIAG.drain_modem_diagnostics()
+            except DrainRejected:
+                refusals += 1
+                CALL_RESULT['diag_drain_refusals'] = refusals
+                if refusals == 3 and drains < 2:
+                    raise
+            else:
+                drains += 1
+                CALL_RESULT['diag_startup_drains'] = drains
+            CALL_RESULT['phase'] = 'native-setup'
+            next_drain = time.monotonic() + (.5 if drains < 2 else 1.)
+            # Give the callback thread a turn after flushing buffered records.
+        elif (MEDIA_READY.is_set() and TIMING_READY.is_set() and
+              native_setup_settled(NATIVE_EVIDENCE, now, wait_started, drains)):
+            return NATIVE_EVIDENCE['pcm_sample_rate']
         time.sleep(.05)
-    CALL_RESULT['native_setup_wait_seconds']=time.monotonic()-wait_started
+
+
+def stream_pcm(gpr):
+    global SIGNAL_CHECKPOINT, CONTROL_PREPARED
+    native_rate = await_native_setup()
+    CALL_RESULT['phase'] = 'prepare'
+    configured_rate = INITIAL_PCM_RATE
+    if not CALL_RESULT.get('hlos_prepared'):
+        configured_rate = prepare_first_native(gpr, OWNED_IDS, native_rate, CALL_RESULT)
+        CONTROL_PREPARED = True
     b = OWNED_BUFFER
     if b is None or not b.shared or not OWNED_MAP:
         raise RuntimeError('owned prepared PCM page missing')
@@ -126,6 +152,8 @@ def stream_pcm(gpr):
     if not CALL_RESULT.get('hlos_prepared'):
         raise RuntimeError('Linux PCM must be prepared before HLOS START')
     rate=NATIVE_EVIDENCE['pcm_sample_rate']
+    prepare_native_rate(gpr, OWNED_IDS, configured_rate, rate, CALL_RESULT,
+                        experimental_reprepare=False)
     frame_bytes=rate//50*2
     tx_converter=PcmRateConverter(8000,rate)
     rx_converter=PcmRateConverter(rate,8000)
@@ -133,8 +161,12 @@ def stream_pcm(gpr):
                        native_frame_bytes=frame_bytes,sip_sample_rate=8000,
                        initial_pcm_sample_rate=configured_rate,tx_slots=len(LAYOUT['tx']),rx_slots=len(LAYOUT['rx']),
                        conversion_backend=tx_converter.backend)
+    if MIC_AUDIO.closed.is_set() or NATIVE_EVIDENCE.get('pcm_sample_rate') != rate:
+        raise RuntimeError('SIP ended or native codec changed before START')
+    CALL_RESULT['phase'] = 'start'
     gpr.command(graph.START, close_list)
     CALL_RESULT['hlos_started'] = True
+    CALL_RESULT['phase'] = 'stream'
     # DIAG delivery is buffered: the previous capture proved native START0
     # on every container, but ENABLE arrived at the host only during DeInit.
     # Use GPR completions for buffer ownership; retain DIAG ENABLE as audit
@@ -430,10 +462,12 @@ def managed_call(gpr):
             raise RuntimeError('both native RAT peer identities are required')
         CALL_RESULT['prepare_policy'] = 'native-first'
         MEDIA_READY.clear(); TIMING_READY.clear(); NATIVE_EVIDENCE.clear()
+        CALL_RESULT['phase'] = 'call-setup'
         response = control('ready', MANAGED_SESSION)
         if response.get('rx_only') is not False:
             raise RuntimeError('controller did not authorize full media')
         CALL_RESULT['managed_direction'] = response['direction']
+        CALL_RESULT['phase'] = 'await-answer'
         deadline = time.monotonic()+90
         progress_frame=0
         next_status=0
@@ -458,8 +492,11 @@ def managed_call(gpr):
         else:
             raise RuntimeError('cellular answer timed out or SIP disconnected')
     except Exception:
+        stage = CALL_RESULT.get('phase', 'unspecified')
+        CALL_RESULT['failure_stage'] = stage
         if not MIC_AUDIO.closed.is_set():
-            with contextlib.suppress(Exception):control('media_failed', MANAGED_SESSION)
+            with contextlib.suppress(Exception):
+                control('media_failed', MANAGED_SESSION, failure_stage=stage)
         raise
     finally:
         if SIGNAL_CHECKPOINT is not None:SIGNAL_CHECKPOINT()
@@ -641,17 +678,9 @@ def main(state):
                             CALL_RESULT.setdefault('native_setup_messages',RecentList(32)).append(
                                 dict(wire=hex(wire),values=values,observed_at=time.monotonic()))
                         if wire == native_profile['media'] and len(values)==1:
-                            NATIVE_EVIDENCE['media_id']=hex(values[0])
-                            codecs={0x10FC6:('AMR-NB',8000),0x10FC7:('AMR-WB',16000)}
-                            if values[0] not in codecs:
-                                NATIVE_EVIDENCE['pcm_sample_rate']=None
+                            observe_codec(values[0])
+                            if not MEDIA_READY.is_set():
                                 continue
-                            codec,rate=codecs[values[0]]
-                            NATIVE_EVIDENCE['native_codec']=codec
-                            NATIVE_EVIDENCE['pcm_sample_rate']=rate
-                            NATIVE_EVIDENCE['media_amr_nb'] = values[0]==0x10FC6
-                            NATIVE_EVIDENCE['media_observed_at'] = time.monotonic()
-                            MEDIA_READY.set()
                         refs=timing_message(wire,values,VOICE_VSID,time.monotonic(),
                                             QTIMER.mudi_counter_us() if QTIMER else None,native_profile)
                         old_refs=NATIVE_EVIDENCE.get('timing_references',{})

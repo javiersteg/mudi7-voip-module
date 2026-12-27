@@ -251,7 +251,9 @@ class WorkerScheduling(unittest.TestCase):
             def __init__(self):self.drains=[]
             def drain_modem_diagnostics(self):
                 self.drains.append(clock.now)
-                if answer_codec_update and len(self.drains)==2:
+                if fault == 'first_drain' and len(self.drains) == 1:
+                    raise worker.DrainRejected()
+                if answer_codec_update and len(self.drains) == (3 if fault == 'first_drain' else 2):
                     evidence.update(pcm_sample_rate=8000,native_codec='AMR-NB',media_observed_at=clock.now)
         diag=Diag();values['ACTIVE_DIAG']=diag
         def control_status(*args):
@@ -276,6 +278,18 @@ class WorkerScheduling(unittest.TestCase):
                          [self.worker.graph.SET_CFG,self.worker.graph.SET_CFG,self.worker.graph.PREPARE,self.worker.graph.START])
         self.assertGreaterEqual(gpr.writes[0],101)
         self.assertNotIn('rate_reprepare',result)
+
+    def test_recovered_drain_uses_final_codec_and_starts_exactly_once(self):
+        result, gpr, _ = self.simulate(fault='first_drain', answer_codec_update=True)
+        self.assertEqual(result['native_first_prepare']['native_hz'], 8000)
+        self.assertEqual(result['diag_drain_refusals'], 1)
+        self.assertEqual(result['diag_startup_drains'], 2)
+        self.assertGreaterEqual(gpr.writes[0], 101.4)
+        self.assertGreater(result['pcm_frames_consumed'], 0)
+        self.assertGreater(result['pcm_rx_completions'], 0)
+        self.assertEqual([op for op, _ in gpr.commands],
+                         [self.worker.graph.SET_CFG, self.worker.graph.SET_CFG,
+                          self.worker.graph.PREPARE, self.worker.graph.START])
 
     def test_actual_worker_transmits_each_tick_before_processing_continuous_rx_bursts(self):
         result, gpr, _ = self.simulate()

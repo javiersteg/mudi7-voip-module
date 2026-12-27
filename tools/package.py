@@ -19,7 +19,7 @@ INSTALL_ROOT = Path('usr/lib/mudi7-voip')
 PYTHON_FILES = (
     'call_control.py', 'call_control_client.py', 'call_journal.py', 'cellular_observation.py',
     'configure.py', 'modem_at.py', 'owned_voice_media.py', 'owned_voice_routes.py', 'pcm_framing.py',
-    'pcm_rates.py', 'pcm_rx_quality.py', 'pcm_service.py', 'supervise.py', 'target.py', 'trace_buffer.py',
+    'pcm_rates.py', 'pcm_report.py', 'pcm_rx_quality.py', 'pcm_service.py', 'supervise.py', 'target.py', 'trace_buffer.py',
     'voice_admin.py', 'voice_panel.py',
     'pcm/diag_client.py', 'pcm/native_voice_setup.py', 'pcm/owned_audio_kernel_dma.py',
     'pcm/owned_audio_shared_dma.py', 'pcm/owned_pcm_graph.py', 'pcm/owned_ttr_metadata.py',

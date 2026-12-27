@@ -20,6 +20,10 @@ CELLULAR_OWNER = threading.Lock()
 ECHO_SESSION = uuid.UUID('00000000-0000-4000-8000-000000000601')
 
 
+class EmptyGreeting(EOFError):
+    """A TCP reachability probe closed without sending any AudioSocket data."""
+
+
 class Connection:
     def __init__(self, sock):
         self.sock = sock
@@ -33,7 +37,7 @@ class Connection:
         self.closed = False
         self.forward_microphone = False
 
-    def exact(self, count, deadline=None):
+    def exact(self, count, deadline=None, *, first_header=False):
         result = bytearray()
         while len(result) < count:
             if STOP.is_set() or self.stop.is_set():
@@ -45,18 +49,23 @@ class Connection:
             except socket.timeout:
                 continue
             if not part:
+                if first_header and not result:
+                    raise EmptyGreeting()
+                if deadline is not None:
+                    raise EOFError("truncated AudioSocket greeting")
                 raise EOFError("AudioSocket disconnected")
             result.extend(part)
         return bytes(result)
 
-    def receive(self, deadline=None):
-        kind, length = struct.unpack("!BH", self.exact(3, deadline))
+    def receive(self, *, greeting=False):
+        deadline = time.monotonic() + 5 if greeting else None
+        kind, length = struct.unpack("!BH", self.exact(3, deadline, first_header=greeting))
         if length > 8192:
             raise ValueError("AudioSocket frame too large")
         return kind, self.exact(length, deadline)
 
     def greet(self):
-        kind, data = self.receive(time.monotonic() + 5)
+        kind, data = self.receive(greeting=True)
         if kind != 1 or len(data) != 16:
             raise ValueError("AudioSocket UUID required")
         identity = uuid.UUID(bytes=data)
@@ -70,6 +79,7 @@ class Connection:
             while not self.stop.is_set():
                 kind, data = self.receive()
                 if kind == 0:
+                    self.counters['peer_hangup'] += 1
                     break
                 if kind == 0x10:
                     if len(data) % 2:
@@ -87,7 +97,8 @@ class Connection:
                 else:
                     raise ValueError(f"unsupported AudioSocket message: {kind}")
         except (EOFError, OSError):
-            pass
+            if self.alive():
+                self.counters['peer_disconnected'] += 1
         except Exception as error:
             print(f"AudioSocket input error: {error}", flush=True)
         finally:
@@ -174,6 +185,10 @@ def serve_client(sock, args):
                 serve(connection, args, managed)
             finally:
                 CELLULAR_OWNER.release()
+    except EmptyGreeting:
+        # Both readiness checks only connect and close. A partial UUID or
+        # even a single byte of a truncated header still goes to the log.
+        pass
     except (EOFError, OSError) as error:
         print(f"PCM connection ended: {error}", flush=True)
     except Exception as error:

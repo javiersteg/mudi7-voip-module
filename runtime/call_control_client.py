@@ -6,7 +6,7 @@ CONTROL_SOCKET = "/tmp/mudi7-voip/call.sock"
 MAX_RESPONSE = 65536  # Includes the bounded 30-entry RAM call history.
 
 
-def control(method, identity, socket_path=CONTROL_SOCKET, *, timeout=None):
+def control(method, identity, socket_path=CONTROL_SOCKET, *, timeout=None, failure_stage=None):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         # ready/release can perform three bounded AT transactions while holding
         # the controller lock. Allow that work and one preceding status poll.
@@ -16,6 +16,8 @@ def control(method, identity, socket_path=CONTROL_SOCKET, *, timeout=None):
         request = {"method": method}
         if identity is not None:
             request["uuid"] = str(identity)
+        if method == 'media_failed' and failure_stage is not None:
+            request['failure_stage'] = failure_stage
         client.sendall((json.dumps(request) + "\n").encode())
         with client.makefile("rb") as reader:
             row = reader.readline(MAX_RESPONSE + 1)

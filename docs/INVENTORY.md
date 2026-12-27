@@ -7,7 +7,7 @@
 | `runtime/pcm/` | Regional modem audio selection, bounded callback metadata, GPR graph, timing and native DSP/PCM support |
 | `runtime/pcm/kernel/` | Corresponding source and Kbuild file for the GPL audio DMA module |
 | `runtime/pcm_rates.py`, `pcm_rx_quality.py` | PCM conversion and RX jitter handling |
-| `runtime/call_journal.py`, `cellular_observation.py`, `trace_buffer.py` | Bounded local evidence for call and audio troubleshooting |
+| `runtime/call_journal.py`, `cellular_observation.py`, `trace_buffer.py`, `pcm_report.py` | Bounded local evidence and a shareable PCM summary for call troubleshooting |
 | `runtime/configure.py`, `runtime/asterisk/`, `asterisk/Dockerfile` | Per-device SIP provisioning, Asterisk config and ARM64 container recipe |
 | `runtime/voice_panel.py`, `voice_admin.py`, `runtime/web/` | LAN HTTPS panel, authenticated voice controls and browser UI |
 | `router/` | Standalone installer, local management command and separate procd services for voice and the panel |

@@ -49,9 +49,9 @@ The header-only build emits `modpost` warnings because it lacks the full kernel 
 
 ```sh
 python3 tools/package.py --native build/native \
-  --output build/mudi7-voip-v0.2.0-beta.1-e5800-4.10.4.tar.gz
+  --output build/mudi7-voip-v0.2.0-beta.2-e5800-4.10.4.tar.gz
 python3 tools/build_ota.py --base "$STOCK" --native build/native \
-  --output build/gl-e5800-4.10.4-mudi7-voip-preview.ota.zip
+  --output build/gl-e5800-4.10.4-mudi7-voip-v0.2.0-beta.2.ota.zip
 ```
 
 The archive contains the community VoIP runtime, web panel, illustrated manuals, scripts and rebuilt native components. The local OTA builder reconstructs the vendor ext4 system image, checks the original updater ranges, adds the same payload and runs `e2fsck`. The resulting updater verifies the rebuilt system. Boot, baseband and all other vendor ZIP members retain their original bytes.

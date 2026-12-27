@@ -33,7 +33,40 @@ docker exec mudi7-voip-asterisk asterisk -rx 'pjsip show contacts'
 
 Preflight checks the stock identities, module files, Ethernet or Wi-Fi LAN address and call-status response. `pjsip show contacts` shows softphones registered to the router. For audio issues, note whether `600` and `601` worked, SIM slot, call direction, which end heard the problem, and whether hanging up released the other leg.
 
-Runtime audio statistics are under `/tmp/mudi7-voip/sessions/`. Share only redacted excerpts after reviewing caller IDs, UUIDs, addresses and any copied console output. Keep `/etc/mudi7-voip` and your router backups private.
+## Outgoing calls on the RG650V
+
+1. Run `mudi7-voip preflight` and note whether it passes. Confirm the exact router firmware build and the modem variant. This preview targets GL-E5800 4.10.4 release1.
+2. With the same SIP account, dial **600** for the Asterisk echo, then **601** for the AudioSocket echo. Neither test dials a cellular number. If either fails, fix that step first.
+3. If both pass, make one ordinary call to a willing recipient. Note whether their phone rings, whether they answer and how long it takes to disconnect. End the call and allow cleanup to finish. Run the report before another call or reboot.
+
+```sh
+mudi7-voip pcm-report
+```
+
+**Still on v0.2.0-beta.1?** Download [pcm_report.py](https://github.com/javiersteg/mudi7-voip-module/releases/download/v0.2.0-beta.2/pcm_report.py) and [SHA256SUMS](https://github.com/javiersteg/mudi7-voip-module/releases/download/v0.2.0-beta.2/SHA256SUMS) on your computer. Review the reader and replace the example address with the router's LAN address.
+
+```sh
+ROUTER=192.0.2.1
+grep -F '  pcm_report.py' SHA256SUMS | sha256sum -c - || exit 1
+scp -O pcm_report.py "root@$ROUTER:/tmp/pcm_report.py"
+ssh "root@$ROUTER" 'python3 -I -B /tmp/pcm_report.py'
+```
+
+Both versions of the reader inspect the newest session in RAM. They do not configure the modem, make a call, upload data or require a service restart. Confirm the report belongs to your attempt. A failure before session creation can leave the previous report as the newest one.
+
+| Report | Interpretation and next step |
+| --- | --- |
+| `no-session`, `incomplete` or `unavailable` | Check the voice service and preflight. If cleanup is still running, wait and rerun the reader. A missing worker report leaves the audio stage unknown. |
+| `call-setup` or `dial-not-acknowledged` | The gateway could not complete its cellular setup checks or confirm dialing. Check SIM selection, outgoing voice service and the number format. Verify the line has cleared before redialing. |
+| `await-answer` | The worker did not observe active voice. Check whether the recipient actually answered and whether the SIP client stayed connected. |
+| `diag-drain` or `native-timeout-with-drain-error` | The modem declined a diagnostic flush or the flush failed. The old worker stopped requesting data after one error. The updated worker allows two extra refusals before giving up on the two mandatory successful flushes. Dialing is never retried. |
+| `missing-codec`, `unsupported-codec`, `missing-timing` or `native-setup` | The modem must report AMR-NB or AMR-WB and valid 20 ms timing. Keep the catalogue and timing checks enabled. Report the profile, codec and timing flags. |
+| `prepare`, `start` or `stream` | Check which of `prepared` and `started` were observed and whether TX and RX completions advanced. Completions alone cannot establish what a person heard. |
+| `cleanup_confirmed: false` | Follow the ambiguous DMA cleanup instructions above. Leave the safety marker in place. |
+
+On beta.1 a health check can produce `AudioSocket disconnected` by connecting and closing before sending a UUID. Asterisk can also log a channel read failure when a call ends. Compare the order of events with the report. IMS registration and the LTE anchor band alone do not identify the negotiated voice codec.
+
+Review and share only the summary, echo results, firmware build, variant and timings. Missing counters appear as `null`. Keep raw session files, subscriber numbers, SIP traces, `/etc/mudi7-voip` and router backups private.
 
 ## Testing a carrier or softphone
 

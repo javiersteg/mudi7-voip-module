@@ -23,6 +23,7 @@ import uuid
 
 from modem_at import at
 from call_journal import CallJournal
+from pcm_report import FAILURE_LABELS
 
 AT_OK = re.compile(r"(?m)^\s*OK\s*$")
 CLCC = re.compile(r"\+CLCC:\s*(\d+),\s*([01]),\s*(\d+),\s*(\d+),\s*([01])(?:,|$)")
@@ -942,7 +943,10 @@ class Controller:
             if method == "media_failed":
                 if not session.media_claimed:
                     raise RuntimeError("cellular media has not been claimed")
-                session.error = "cellular PCM failed; see the session audio report"
+                stage = request.get('failure_stage', 'unspecified')
+                if not isinstance(stage, str) or stage not in FAILURE_LABELS:
+                    raise ValueError('unknown media failure stage')
+                session.error = session.error or FAILURE_LABELS[stage]
                 return {"media_failed": True}
             if method == "status":
                 return {"ended": session.ended, "active": session.phase == "active",

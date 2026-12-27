@@ -64,6 +64,7 @@ runtime/pcm/qtimer_read.c
 runtime/pcm/voice_diagnostics.py
 runtime/pcm_framing.py
 runtime/pcm_rates.py
+runtime/pcm_report.py
 runtime/pcm_rx_quality.py
 runtime/pcm_service.py
 runtime/supervise.py
@@ -84,6 +85,7 @@ tests/test_community_setup.py
 tests/test_fastagi_authenticity.py
 tests/test_gpr_pump.py
 tests/test_native_voice_setup.py
+tests/test_pcm_diagnostics.py
 tests/test_pcm_playout.py
 tests/test_pcm_tick_budget.py
 tests/test_rtcp_quality.py

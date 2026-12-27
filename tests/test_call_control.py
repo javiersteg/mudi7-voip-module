@@ -192,6 +192,31 @@ class Lifecycle(unittest.TestCase):
         self.assertIn('cellular PCM failed',row['result'])
         self.assertFalse(row['media_started'])
 
+    def test_audio_stage_survives_rpc_and_only_accepts_fixed_labels(self):
+        import threading
+        from call_control import ThreadedUnix, server_classes
+        from call_control_client import control
+
+        session = self.ring()
+        self.ready(session)
+        path = str(Path(self.directory.name) / 'test.sock')
+        _, handler = server_classes(self.controller)
+        with ThreadedUnix(path, handler) as server:
+            thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': .01})
+            thread.start()
+            try:
+                for bad in ('private information', ['start']):
+                    with self.assertRaisesRegex(RuntimeError, 'unknown media failure stage'):
+                        control('media_failed', session.token, path, failure_stage=bad)
+                self.assertIsNone(session.error)
+                control('media_failed', session.token, path, failure_stage='missing-timing')
+                control('media_failed', session.token, path)
+                control('release', session.token, path)
+            finally:
+                server.shutdown()
+                thread.join(timeout=2)
+        self.assertEqual(self.controller.call_history[-1]['result'], 'No valid native timing observed')
+
     def test_sip_hold_is_scoped_to_owned_channel_and_keeps_cellular_call(self):
         self.manager.connected=__import__('threading').Event()
         session=self.ring();self.ready(session)

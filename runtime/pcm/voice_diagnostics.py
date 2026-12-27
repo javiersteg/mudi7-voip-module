@@ -19,6 +19,10 @@ VOICE_MASK = 6
 LOG_COUNT = 0x88b
 
 
+class DrainRejected(RuntimeError):
+    """The modem declined this request to flush buffered diagnostic records."""
+
+
 def crc16_x25(data):
     value = 0xffff
     for byte in data:
@@ -171,4 +175,4 @@ class VoiceDiagnostics(DiagClient):
         function.argtypes = (ctypes.c_ubyte,)
         function.restype = ctypes.c_int
         if function(0) != 1:
-            raise RuntimeError('modem diagnostic drain was not accepted')
+            raise DrainRejected('modem diagnostic drain was not accepted')
